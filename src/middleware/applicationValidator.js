@@ -43,8 +43,26 @@ const updateStatusSchema = Joi.object({
   at: Joi.date().iso(),
 });
 
+const listApplicationsSchema = Joi.object({
+  status: Joi.string().trim(),
+  q: Joi.string().trim().max(100),
+  tag: Joi.string().trim().lowercase(),
+  source: Joi.string().valid("linkedin", "referral", "company_site", "job_board", "other"),
+  priority: Joi.string().valid("low", "medium", "high"),
+  from: Joi.date().iso(),
+  to: Joi.date().iso(),
+  hasResume: Joi.string().valid("true", "false"),
+  archived: Joi.string().valid("false", "true", "all").default("false"),
+  sort: Joi.string()
+    .valid("appliedOn", "-appliedOn", "company", "-company", "-updatedAt")
+    .default("-appliedOn"),
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(100).default(20),
+});
+
 module.exports = {
   createApplicationSchema,
   updateApplicationSchema,
   updateStatusSchema,
+  listApplicationsSchema,
 };

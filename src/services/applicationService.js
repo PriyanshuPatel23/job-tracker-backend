@@ -3,6 +3,7 @@ const {
   findApplicationById,
   updateApplicationById,
   updateStatusAtomically,
+  findApplications,
 } = require("../repository/applicationRespository");
 const appEvents = require("../events/appEvents");
 
@@ -15,6 +16,8 @@ const ALLOWED_TRANSITIONS = {
   rejected: [],
   withdrawn: [],
 };
+
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const makeError = (message, statusCode, code) => {
   const err = new Error(message);
@@ -226,6 +229,70 @@ const getApplicationHistory = async (id, userId) => {
   }
 };
 
+const listApplications = async (userId, query) => {
+  const {
+    status,
+    q,
+    tag,
+    source,
+    priority,
+    from,
+    to,
+    hasResume,
+    archived = "false",
+    sort = "-appliedOn",
+    page = 1,
+    limit = 20,
+  } = query;
+  const filter = { userId };
+
+  if (archived === "false") filter.archivedAt = null;
+  else if (archived === "true") filter.archivedAt = { $ne: null };
+
+  if (status) {
+    const statuses = status
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (statuses.length) filter.status = { $in: statuses };
+  }
+
+  if (q) {
+    const regex = new RegExp(escapeRegex(q), "i");
+    filter.$or = [{ company: regex }, { role: regex }];
+  }
+
+  if (tag) filter.tags = tag;
+  if (source) filter.source = source;
+  if (priority) filter.priority = priority;
+
+  if (hasResume === "true") filter.resumeId = { $ne: null };
+  else if (hasResume === "false") filter.resumeId = null;
+
+  if (from || to) {
+    filter.appliedOn = {};
+    if (from) filter.appliedOn.$gte = new Date(from);
+    if (to) filter.appliedOn.$lte = new Date(to);
+  }
+
+  const skip = (page - 1) * limit;
+  const { applications, total } = await findApplications(filter, {
+    sort,
+    skip,
+    limit,
+  });
+
+  return {
+    applications,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
 module.exports = {
   getApplication,
   addApplication,
@@ -233,4 +300,5 @@ module.exports = {
   archiveApplication,
   changeApplicationStatus,
   getApplicationHistory,
+  listApplications
 };

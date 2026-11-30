@@ -60,5 +60,6 @@ router.patch(
 );
 router.get("/applications/:id/history", authentication, getHistory);
 router.delete("/applications/:id", authentication, archive);
+router.get("/applications", authentication, validate(listApplicationsSchema, "query"), list);
 
 module.exports = router;

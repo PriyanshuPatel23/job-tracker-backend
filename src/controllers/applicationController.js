@@ -5,6 +5,7 @@ const {
   archiveApplication,
   changeApplicationStatus,
   getApplicationHistory,
+  listApplications,
 } = require("../services/applicationService");
 
 const create = async (req, res, next) => {
@@ -90,6 +91,21 @@ const getHistory = async (req, res, next) => {
   }
 };
 
+const list = async (req, res, next) => {
+  try {
+    const { applications, meta } = await listApplications(req.user.sub, req.query);
+    return res.status(200).json({
+      success: true,
+      data: applications,
+      meta,
+      error: {},
+      message: "Applications Fetched Successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   create,
   getOne,
@@ -97,4 +113,5 @@ module.exports = {
   archive,
   updateStatus,
   getHistory,
+  list
 };
