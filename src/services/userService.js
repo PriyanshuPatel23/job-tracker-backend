@@ -5,7 +5,12 @@ const {
   ACCESS_TOKEN_TTL,
   BCRYPT_SYNC,
 } = require("../config/envConfig");
-const { createUser, findUser } = require("../repository/userRepository");
+const {
+  createUser,
+  findUser,
+  findUserById,
+  updateUserById,
+} = require("../repository/userRepository");
 
 const buildAuthResponse = (user) => {
   const accessToken = jwt.sign(
@@ -58,7 +63,39 @@ const userlogin = async (userEmail, password) => {
   }
 };
 
+const getUserProfile = async (id) => {
+  try {
+    const user = await findUserById(id);
+    if (!user) {
+      const error = new Error("User Not Found");
+      error.code = "NOT_FOUND";
+      error.statusCode = 404;
+      throw error;
+    }
+    return user;
+  } catch (error) {
+    throw error;
+  }
+};
+
+const updateUser = async (id, userData) => {
+  try {
+    const user = await updateUserById(id, userData);
+    if(!user){
+      const error = new Error("User Not Found");
+      error.code = "NOT_FOUND"
+      error.statusCode = 404
+      throw error;
+    }
+    return user;
+  } catch (error) {
+    throw error;
+  }
+}
+
 module.exports = {
   registerUser,
   userlogin,
+  getUserProfile,
+  updateUser
 };

@@ -12,7 +12,7 @@ Endpoints marked with ✦ are small extras. They add about 3 hours in total and 
 ## 1. Scope
 
 ### In scope (14 features)
-1. Auth (register, login, JWT, profile, change password)
+1. Auth (register, login, JWT, profile)
 2. Auth hardening (refresh tokens, logout, login rate limiter)
 3. Applications with job URL validation
 4. Status pipeline with automatic history (using events)
@@ -20,15 +20,14 @@ Endpoints marked with ✦ are small extras. They add about 3 hours in total and 
 6. Interviews
 7. Reminders with due and overdue endpoints
 8. Reminder scheduler (timers and EventEmitter) with notifications
-9. Analytics (3 aggregation endpoints)
-10. Resume builder
-11. Resume versions and attach to application
-12. CSV export (streams)
-13. Attachments (file upload)
-14. Platform basics (validation, error handling, logging, health, seed, Swagger docs, tests)
+9. Resume builder
+10. Resume versions and attach to application
+11. CSV export (streams)
+12. Attachments (file upload)
+13. Platform basics (validation, error handling, logging, health, seed, Swagger docs, tests)
 
 ### Out of scope (v2 backlog for faculty only)
-Match score, share links, PDF export, CSV import, `child_process` task (for example a database backup script), email sending with Nodemailer, social login, deployment and Docker.
+Match score, share links, PDF export, CSV import, `child_process` task (for example a database backup script), email sending with Nodemailer, social login, deployment and Docker, forgot password, change password, queue-based cron jobs for reminders, analytics aggregations.
 
 ---
 
@@ -45,12 +44,11 @@ Match score, share links, PDF export, CSV import, `child_process` task (for exam
 | M6 | Interviews | 2 |
 | M7 | Reminders | 2 |
 | M8 | Scheduler and notifications | 3 |
-| M9 | Analytics | 5 |
 | M10 | Resume builder | 4 |
 | M11 | Resume versions and attach | 3 |
 | M12 | CSV export | 2 |
 | M13 | Attachments | 3 |
-| | **Total** | **55** |
+| | **Total** | **50** |
 | | ✦ extras (all of them) | about 3 |
 
 At 2.5 hours a day, 55 hours is about 22 days. Plan for 25 to 26 working days including a 15% buffer.
@@ -218,7 +216,7 @@ The file path is built from `UPLOAD_DIR`, the user id, and `storedName`, so it i
 | POST | `/auth/login` | Public | `email`, `password` | 200 `{ user, accessToken }` | 401 `INVALID_CREDENTIALS` |
 | GET | `/auth/me` | JWT | none | 200 `{ user }` | 401 |
 | PATCH | `/auth/me` | JWT | `name` | 200 `{ user }` | 400 |
-| POST | `/auth/change-password` | JWT | `currentPassword`, `newPassword` | 204 | 400, 401 |
+| POST | `/auth/change-password` *(moved to v2)* | JWT | `currentPassword`, `newPassword` | 204 | 400, 401 |
 
 **Rules**
 - Email is trimmed and lowercased. Password is at least 8 characters with a letter and a number.
@@ -413,39 +411,7 @@ Interviews live inside the application document.
 
 ---
 
-### M9. Analytics (5 hours)
-
-All pipelines start with `$match` on the user. Pipelines do not auto-cast ids, so cast `userId` with `new mongoose.Types.ObjectId()`.
-
-| Method | Path | Auth | Purpose |
-|---|---|---|---|
-| GET | `/analytics/funnel` | JWT | How many applications ever reached each stage |
-| GET | `/analytics/timeline` | JWT | Activity per week or month |
-| GET | `/analytics/summary` | JWT | Headline numbers |
-
-**`GET /analytics/funnel?from&to&source`**
-- Response: `{ total, stages: [{ status, reached, percentOfApplied }], outcomes: { rejected, withdrawn } }`.
-- Pipeline: `$match`, `$unwind` on `statusHistory`, `$group` by `statusHistory.to`. The result is merged with the full stage list so missing stages show 0.
-- Stages shown in order: applied, screening, interview, offer, accepted.
-- Percentages are relative to applied, which avoids values over 100% when screening is skipped.
-
-**`GET /analytics/timeline?groupBy=week&from&to`**
-- `groupBy` is `week` or `month` (default `week`).
-- Response: `[{ period, applied, interviews, offers, rejections }]`.
-- Uses `$dateTrunc` (MongoDB 5.0 or newer). Applications are grouped by `appliedOn`. Status changes are grouped by the date of each history entry.
-- Periods without data return zeros so the chart has no gaps.
-
-**`GET /analytics/summary`**
-- Response: `totalApplications`, `active`, `byStatus`, `responseRate`, `offerRate`, `avgDaysToFirstResponse`, and `bySource: [{ source, total, responses, offers }]`.
-- **Response** means the application moved past `applied` to something other than `withdrawn`. Rates exclude withdrawn applications.
-- `avgDaysToFirstResponse` is the average time between `applied` and the first later status.
-
-**Rules**
-- No data returns zeros, not errors.
-- `from` and `to` are validated, and `to` cannot be before `from`.
-- Indexes on `userId`, `status`, and `appliedOn` support the pipelines. Use `explain()` once to confirm.
-
-**Tests:** run against a small fixed data set with known answers for each endpoint, an empty account, and date filters.
+### M9. Analytics *(moved to v2)*
 
 ---
 
@@ -594,8 +560,7 @@ One shared emitter in `events/appEvents.js`. Listeners are registered once at st
 | 11 | M6 Interviews | 2 |
 | 12 | M7 Reminders with due and overdue | 2 |
 | 13 | M8 Scheduler and notifications | 3 |
-| 14-15 | M9 Analytics (3 pipelines) | 5 |
-| 16-17 | M10 Resume builder | 4 |
+| 14-15 | M10 Resume builder | 4 |
 | 18 | M11 Resume versions and attach | 3 |
 | 19 | M12 CSV export | 2 |
 | 20 | M13 Attachments | 3 |
@@ -619,7 +584,6 @@ Tools: Jest, Supertest, and `mongodb-memory-server` (a throwaway in-memory datab
 | Status rules | each valid move, three invalid moves, final states, concurrent update (8) |
 | Reminders | due, overdue, upcoming boundaries, done and reopen (5) |
 | Scheduler | notifies once, skips done reminders, parallel runs (3) |
-| Analytics | funnel, timeline, summary on a fixed data set, empty account (5) |
 | Resumes | section validation, default switching, clone, lock and unlock, delete rules (6) |
 | CSV | header, escaping, injection guard, filters (4) |
 | Uploads | valid file, wrong type, too large, other user's file (4) |
@@ -693,3 +657,6 @@ About 50 tests in total. Pure functions (status transitions, URL normaliser, CSV
 5. Email reminders with Nodemailer
 6. A `child_process` task (for example a database backup script)
 7. Docker setup and deployment
+8. Forgot password and change password
+9. Queue-based cron jobs for reminders
+10. Analytics (funnel, timeline, and summary aggregations)

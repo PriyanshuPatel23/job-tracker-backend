@@ -20,7 +20,28 @@ const findUser = async (userEmail) => {
   }
 };
 
+const findUserById = async (id) => {
+  try {
+    return await user.findById(id).select("-password");
+  } catch (error) {
+    throw error;
+  }
+};
+
+const updateUserById = async (id, updatedData) => {
+  try {
+    return await user.findByIdAndUpdate(id, updatedData, {
+      new: true,
+      runValidators: true,
+    }).select("-password");
+  } catch (error) {
+    throw error
+  }
+};
+
 module.exports = {
   createUser,
   findUser,
+  findUserById,
+  updateUserById
 };
