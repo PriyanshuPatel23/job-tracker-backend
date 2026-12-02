@@ -4,7 +4,9 @@ const {
   updateApplicationById,
   updateStatusAtomically,
   findApplications,
+  findApplicationsCursor,
 } = require("../repository/applicationRespository");
+const { findResumeById } = require("../repository/resumeRepository");
 const appEvents = require("../events/appEvents");
 
 const ALLOWED_TRANSITIONS = {
@@ -24,6 +26,29 @@ const makeError = (message, statusCode, code) => {
   err.statusCode = statusCode;
   err.code = code;
   return err;
+};
+
+const attachResumeToApplication = async (applicationId, userId, resumeId) => {
+  const app = await findApplicationById(applicationId, userId);
+  if (!app) throw makeError("Application not found", 404, "NOT_FOUND");
+  if (app.archivedAt)
+    throw makeError(
+      "Archived application cannot be modified",
+      409,
+      "APPLICATION_ARCHIVED",
+    );
+
+  const resume = await findResumeById(resumeId, userId);
+  if (!resume) throw makeError("Resume not found", 404, "NOT_FOUND");
+
+  return await updateApplicationById(applicationId, userId, { resumeId });
+};
+
+const detachResumeFromApplication = async (applicationId, userId) => {
+  const app = await findApplicationById(applicationId, userId);
+  if (!app) throw makeError("Application not found", 404, "NOT_FOUND");
+
+  await updateApplicationById(applicationId, userId, { resumeId: null });
 };
 
 const addApplication = async (userId, data) => {
@@ -229,7 +254,7 @@ const getApplicationHistory = async (id, userId) => {
   }
 };
 
-const listApplications = async (userId, query) => {
+const buildApplicationFilter = (userId, query) => {
   const {
     status,
     q,
@@ -240,9 +265,6 @@ const listApplications = async (userId, query) => {
     to,
     hasResume,
     archived = "false",
-    sort = "-appliedOn",
-    page = 1,
-    limit = 20,
   } = query;
   const filter = { userId };
 
@@ -275,6 +297,13 @@ const listApplications = async (userId, query) => {
     if (to) filter.appliedOn.$lte = new Date(to);
   }
 
+  return filter;
+};
+
+const listApplications = async (userId, query) => {
+  const { sort = "-appliedOn", page = 1, limit = 20 } = query;
+  const filter = buildApplicationFilter(userId, query);
+
   const skip = (page - 1) * limit;
   const { applications, total } = await findApplications(filter, {
     sort,
@@ -293,6 +322,94 @@ const listApplications = async (userId, query) => {
   };
 };
 
+const addInterview = async (applicationId, userId, data) => {
+  const app = await findApplicationById(applicationId, userId);
+  if (!app) throw makeError("Application not found", 404, "NOT_FOUND");
+  if (app.archivedAt) {
+    throw makeError(
+      "Archived application cannot be modified",
+      409,
+      "APPLICATION_ARCHIVED",
+    );
+  }
+
+  const lastInterview = app.interviews[app.interviews.length - 1];
+  const nextRound = lastInterview ? lastInterview.round + 1 : 1;
+
+  app.interviews.push({ ...data, round: nextRound });
+  await app.save();
+
+  const created = app.interviews[app.interviews.length - 1];
+  appEvents.emit("interviewScheduled", {
+    application: app,
+    interview: created,
+  });
+
+  return created;
+};
+
+const listInterviews = async (applicationId, userId) => {
+  const app = await findApplicationById(applicationId, userId);
+  if (!app) throw makeError("Application not found", 404, "NOT_FOUND");
+
+  return app.interviews;
+};
+
+const editInterview = async (applicationId, interviewId, userId, data) => {
+  const app = await findApplicationById(applicationId, userId);
+  if (!app) throw makeError("Application not found", 404, "NOT_FOUND");
+  if (app.archivedAt) {
+    throw makeError(
+      "Archived application cannot be modified",
+      409,
+      "APPLICATION_ARCHIVED",
+    );
+  }
+
+  const interview = app.interviews.id(interviewId);
+  if (!interview) throw makeError("Interview not found", 404, "NOT_FOUND");
+
+  const effectiveScheduledAt = data.scheduledAt
+    ? new Date(data.scheduledAt)
+    : new Date(interview.scheduledAt);
+
+  if (
+    data.result &&
+    data.result !== "pending" &&
+    effectiveScheduledAt > new Date()
+  ) {
+    throw makeError(
+      "Result can only be set after the interview date",
+      400,
+      "VALIDATION_ERROR",
+    );
+  }
+
+  Object.assign(interview, data);
+  await app.save();
+
+  return interview;
+};
+
+const removeInterview = async (applicationId, interviewId, userId) => {
+  const app = await findApplicationById(applicationId, userId);
+  if (!app) throw makeError("Application not found", 404, "NOT_FOUND");
+
+  const interview = app.interviews.id(interviewId);
+  if (!interview) throw makeError("Interview not found", 404, "NOT_FOUND");
+
+  interview.deleteOne();
+  await app.save();
+
+  appEvents.emit("interviewRemoved", { applicationId, interviewId, userId });
+};
+
+const getApplicationsExportCursor = (userId, query) => {
+  const filter = buildApplicationFilter(userId, query);
+  const sort = query.sort || "-appliedOn";
+  return findApplicationsCursor(filter, sort);
+};
+
 module.exports = {
   getApplication,
   addApplication,
@@ -300,5 +417,12 @@ module.exports = {
   archiveApplication,
   changeApplicationStatus,
   getApplicationHistory,
-  listApplications
+  listApplications,
+  addInterview,
+  listInterviews,
+  editInterview,
+  removeInterview,
+  attachResumeToApplication,
+  detachResumeFromApplication,
+  getApplicationsExportCursor,
 };

@@ -10,7 +10,7 @@ const createApplication = async (data) => {
 
 const findApplicationById = async (id, userId) => {
   try {
-    return await Application.findOne({ _id: id, userId });
+    return await Application.findOne({ _id: id, userId }).populate("resumeId", "title template");
   } catch (error) {
     throw error;
   }
@@ -61,6 +61,7 @@ const findApplications = async (filter, { sort, skip, limit }) => {
         .skip(skip)
         .limit(limit)
         .lean(),
+      Application.countDocuments(filter),
     ]);
     return { applications, total };
   } catch (error) {
@@ -68,10 +69,19 @@ const findApplications = async (filter, { sort, skip, limit }) => {
   }
 };
 
+const findApplicationsCursor = (filter, sort = "-appliedOn") => {
+  return Application.find(filter)
+    .populate("resumeId", "title")
+    .sort(sort)
+    .lean()
+    .cursor();
+};
+
 module.exports = {
   createApplication,
   findApplicationById,
   updateApplicationById,
   updateStatusAtomically,
-  findApplications
+  findApplications,
+  findApplicationsCursor,
 };

@@ -60,9 +60,34 @@ const listApplicationsSchema = Joi.object({
   limit: Joi.number().integer().min(1).max(100).default(20),
 });
 
+const createInterviewSchema = Joi.object({
+  type: Joi.string()
+    .valid("phone", "technical", "hr", "onsite", "other")
+    .required(),
+  scheduledAt: Joi.date().iso().required(),
+  durationMin: Joi.number().integer().min(1),
+  mode: Joi.string().valid("online", "offline").default("online"),
+  locationOrLink: Joi.string().trim(),
+  interviewer: Joi.string().trim(),
+  notes: Joi.string().trim(),
+});
+
+const updateInterviewSchema = Joi.object({
+  type: Joi.string().valid("phone", "technical", "hr", "onsite", "other"),
+  scheduledAt: Joi.date().iso(),
+  durationMin: Joi.number().integer().min(1),
+  mode: Joi.string().valid("online", "offline"),
+  locationOrLink: Joi.string().trim(),
+  interviewer: Joi.string().trim(),
+  notes: Joi.string().trim(),
+  result: Joi.string().valid("pending", "passed", "failed"),
+}).min(1);
+
 module.exports = {
   createApplicationSchema,
   updateApplicationSchema,
   updateStatusSchema,
   listApplicationsSchema,
+  createInterviewSchema,
+  updateInterviewSchema,
 };
